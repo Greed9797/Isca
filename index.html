@@ -22,6 +22,33 @@
     <meta name="twitter:title" content="Diagnóstico Comercial Gratuito - Metodologia Ames">
     <meta name="twitter:description" content="Agende seu diagnóstico gratuito e escale seu e-commerce com a Metodologia Ames.">
     <meta name="twitter:image" content="https://cg.leonardoames.com.br/Hero-Desktop.png">
+    <!-- Captura antes dos trackers; mantém a última entrada rastreada nesta sessão. -->
+    <script id="cg-attribution">
+    window.cgAttributionUrl = (function () {
+        const key = "cg-attribution";
+        const entry = new URL(window.location.href);
+        const keys = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id"];
+        const hasUtm = url => keys.some(name => (url.searchParams.get(name) || "").trim());
+        const now = Date.now();
+        if (hasUtm(entry)) {
+            try {
+                sessionStorage.setItem(key, JSON.stringify({ url: entry.href, capturedAt: now }));
+            } catch (_) {} // Storage bloqueado não pode impedir o envio do formulário.
+            return entry.href;
+        }
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(key));
+            if (saved && typeof saved.capturedAt === "number") {
+                const tracked = new URL(saved.url);
+                const age = now - saved.capturedAt;
+                if (tracked.origin === entry.origin && hasUtm(tracked) && age >= 0 && age < 30 * 60 * 1000) {
+                    return tracked.href;
+                }
+            }
+        } catch (_) {} // Dados inválidos não substituem a URL real da visita.
+        return entry.href;
+    })();
+    </script>
     <!-- Meta Pixel Code — fbevents.js deferred to after load to reduce TBT -->
     <script>
     !function(f,b,e,v,n,t,s)
@@ -2480,7 +2507,7 @@
                 const payload = {
                     response: {
                         formId: "landing-page-cg",
-                        referrerUrl: window.location.href,
+                        referrerUrl: window.cgAttributionUrl,
                         deviceType: /Mobi|Android/i.test(navigator.userAgent) ? "mobile" : "desktop",
                         submittedAt: new Date().toISOString(),
                         variables: {
