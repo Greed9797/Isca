@@ -19,11 +19,13 @@ export default async function handler(req, res) {
     const token = process.env.META_ACCESS_TOKEN;
     if (!token) return res.status(500).json({ error: 'Token not configured' });
 
-    const { event_name, event_id, event_source_url, fbp, fbc, em, ph, fn, ln } = req.body || {};
+    const { event_name, event_id, event_source_url, fbp, fbc, external_id, em, ph, fn, ln } = req.body || {};
 
     if (!event_name) return res.status(400).json({ error: 'event_name required' });
 
-    const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+    const xff = req.headers['x-forwarded-for'];
+    const forwardedIp = (Array.isArray(xff) ? xff[0] : xff || '').split(',')[0].trim();
+    const ip = forwardedIp || (req.headers['x-real-ip'] || '').trim() || req.socket?.remoteAddress || '';
     const ua = req.headers['user-agent'] || '';
 
     // Vercel injeta geolocalização por IP automaticamente nesses headers
@@ -37,6 +39,7 @@ export default async function handler(req, res) {
     };
     if (fbp)       user_data.fbp     = fbp;
     if (fbc)       user_data.fbc     = fbc;
+    if (external_id) user_data.external_id = sha256(String(external_id).trim().toLowerCase());
     if (em)        user_data.em      = sha256(em.toLowerCase().trim());
     if (ph)        user_data.ph      = sha256(ph.replace(/\D/g, ''));
     if (fn)        user_data.fn      = sha256(fn.toLowerCase().trim());

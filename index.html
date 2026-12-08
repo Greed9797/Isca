@@ -49,6 +49,103 @@
         return entry.href;
     })();
     </script>
+    <!-- Identidade do visitante: roda antes de qualquer tracker para capturar o fbclid. -->
+    <script id="cg-meta-identity">
+    (function () {
+        var ID_KEY = "cg-vid";
+        var FBC_KEY = "cg-fbc";
+        var memory = {};
+
+        function available(kind) {
+            var store;
+            try { store = kind === "session" ? sessionStorage : localStorage; } catch (_) { return null; }
+            if (!store) return null;
+            try {
+                store.setItem("__cg_probe", "1");
+                if (typeof store.removeItem === "function") store.removeItem("__cg_probe");
+                return store;
+            } catch (_) { return null; }
+        }
+
+        var local = available("local");
+        var session = available("session");
+
+        function read(key) {
+            var stores = [local, session];
+            for (var i = 0; i < stores.length; i++) {
+                if (!stores[i]) continue;
+                try {
+                    var value = stores[i].getItem(key);
+                    if (value !== null && value !== undefined && value !== "") return value;
+                } catch (_) {}
+            }
+            return Object.prototype.hasOwnProperty.call(memory, key) ? memory[key] : null;
+        }
+
+        function write(key, value) {
+            memory[key] = value;
+            var stores = [local, session];
+            for (var i = 0; i < stores.length; i++) {
+                if (!stores[i]) continue;
+                try { stores[i].setItem(key, value); return; } catch (_) {}
+            }
+        }
+
+        function cookie(name) {
+            if (typeof document === "undefined" || !document || !document.cookie) return "";
+            var match = document.cookie.match("(^|;)\\s*" + name + "\\s*=\\s*([^;]+)");
+            return match ? decodeURIComponent(match[2]) : "";
+        }
+
+        function uuid() {
+            try {
+                if (typeof crypto !== "undefined" && crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+            } catch (_) {}
+            var out = "";
+            for (var i = 0; i < 36; i++) {
+                if (i === 8 || i === 13 || i === 18 || i === 23) { out += "-"; continue; }
+                if (i === 14) { out += "4"; continue; }
+                var digit = Math.random() * 16 | 0;
+                if (i === 19) digit = (digit & 3) | 8;
+                out += digit.toString(16);
+            }
+            return out;
+        }
+
+        function href() {
+            try { return (window.location && window.location.href) || ""; } catch (_) { return ""; }
+        }
+
+        function fbclid() {
+            var match = href().match(/[?&#]fbclid=([^&#]+)/);
+            return match ? decodeURIComponent(match[1]) : "";
+        }
+
+        var externalId = read(ID_KEY);
+        if (!externalId) {
+            externalId = uuid();
+            write(ID_KEY, externalId);
+        }
+
+        window.cgMeta = {
+            externalId: externalId,
+            fbp: function () {
+                return cookie("_fbp");
+            },
+            fbc: function () {
+                var fromCookie = cookie("_fbc");
+                if (fromCookie) return fromCookie;
+                var saved = read(FBC_KEY);
+                if (saved) return saved;
+                var click = fbclid();
+                if (!click) return "";
+                var value = "fb.1." + Date.now() + "." + click;
+                write(FBC_KEY, value);
+                return value;
+            },
+        };
+    })();
+    </script>
     <!-- Meta Pixel Code — fbevents.js deferred to after load to reduce TBT -->
     <script>
     !function(f,b,e,v,n,t,s)
@@ -84,7 +181,19 @@
         capiSend(Object.assign({event_name:eventName, event_id:id, event_source_url:location.href, fbp:getCookie('_fbp'), fbc:getCookie('_fbc')}, extra||{}));
     }
     window.addEventListener('load', function(){
-        capiSend({event_name:'PageView', event_id:window._pvId, event_source_url:location.href, fbp:getCookie('_fbp'), fbc:getCookie('_fbc')});
+        var sent = false;
+        function sendPageView(){
+            if (sent) return;
+            sent = true;
+            var meta = window.cgMeta || {};
+            capiSend({event_name:'PageView', event_id:window._pvId, event_source_url:location.href,
+                external_id: meta.externalId || '', fbp: meta.fbp ? meta.fbp() : getCookie('_fbp'), fbc: meta.fbc ? meta.fbc() : getCookie('_fbc')});
+        }
+        var deadline = Date.now() + 5000;
+        (function waitForFbp(){
+            if ((window.cgMeta && window.cgMeta.fbp()) || Date.now() >= deadline) return sendPageView();
+            setTimeout(waitForFbp, 100);
+        })();
     });
     </script>
     <!-- Google tag: GA4 + Google Ads -->
@@ -2562,8 +2671,9 @@
                         event_name: evtName,
                         event_id: evtId,
                         event_source_url: location.href,
-                        fbp: getCookie("_fbp"),
-                        fbc: getCookie("_fbc"),
+                        external_id: (window.cgMeta && window.cgMeta.externalId) || "",
+                        fbp: getCookie("_fbp") || (window.cgMeta ? window.cgMeta.fbp() : ""),
+                        fbc: window.cgMeta ? window.cgMeta.fbc() : getCookie("_fbc"),
                         em: data.email.toLowerCase().trim(),
                         ph: data.whatsapp.replace(/\D/g, ""),
                         fn: nameParts[0] || "",
