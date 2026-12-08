@@ -10,7 +10,7 @@ function mockRes() {
     res.setHeader = (key, value) => { res.headers[key] = value; };
     res.status = code => { res.statusCode = code; return res; };
     res.json = body => { res.body = body; return res; };
-    res.end = () => res;
+    res.end = () => { res.ended = true; return res; };
     return res;
 }
 
@@ -95,3 +95,43 @@ test('segue exigindo event_name', async () => {
     assert.equal(res.statusCode, 400);
     assert.equal(calls.length, 0);
 });
+
+test('origem permitida recebe ACAO igual à origem e Vary', async () => {
+    const { res } = await run(mockReq({
+        body: { event_name: 'PageView' },
+        headers: { origin: 'https://w3ecommerce.com.br' },
+    }));
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers['Access-Control-Allow-Origin'], 'https://w3ecommerce.com.br');
+    assert.equal(res.headers.vary || res.headers.Vary, 'Origin');
+    assert.equal(res.headers['Access-Control-Allow-Methods'], 'POST, OPTIONS');
+    assert.equal(res.headers['Access-Control-Allow-Headers'], 'Content-Type');
+    assert.equal(res.headers['Access-Control-Max-Age'], '86400');
+});
+
+test('origem desconhecida não recebe ACAO', async () => {
+    const { res } = await run(mockReq({
+        body: { event_name: 'PageView' },
+        headers: { origin: 'https://evil.example.com' },
+    }));
+    assert.equal('Access-Control-Allow-Origin' in res.headers, false);
+    assert.equal('Vary' in res.headers, false);
+});
+
+test('OPTIONS responde 2xx e não chama a Meta', async () => {
+    const { res, calls } = await run(mockReq({
+        method: 'OPTIONS',
+        headers: { origin: 'https://w3ecommerce.com.br' },
+    }));
+    assert.ok(res.statusCode === 200 || res.statusCode === 204);
+    assert.equal(res.ended, true);
+    assert.equal(calls.length, 0);
+});
+
+test('evento fora da allowlist é rejeitado sem chamar a Meta', async () => {
+    const { res, calls } = await run(mockReq({ body: { event_name: 'Purchase' } }));
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.body, { error: 'event not allowed' });
+    assert.equal(calls.length, 0);
+});
+

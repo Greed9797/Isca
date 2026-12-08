@@ -4,16 +4,29 @@ const PIXEL_ID = '2132201073841264';
 const API_VERSION = 'v19.0';
 const CAPI_URL = `https://graph.facebook.com/${API_VERSION}/${PIXEL_ID}/events`;
 
+const ALLOWED_ORIGINS = new Set([
+    'https://cg.leonardoames.com.br',
+    'https://w3ecommerce.com.br',
+    'https://mentoria-ames-preview.vercel.app',
+]);
+
+const ALLOWED_EVENTS = new Set(['PageView', 'Lead', 'Desqualificado', 'LeadDesqualificado']);
+
 function sha256(str) {
     return createHash('sha256').update(str).digest('hex');
 }
 
 export default async function handler(req, res) {
-    res.setHeader('Access-Control-Allow-Origin', 'https://cg.leonardoames.com.br');
+    const origin = req.headers.origin;
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Max-Age', '86400');
+    if (origin && ALLOWED_ORIGINS.has(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+    }
 
-    if (req.method === 'OPTIONS') return res.status(200).end();
+    if (req.method === 'OPTIONS') return res.status(204).end();
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
     const token = process.env.META_ACCESS_TOKEN;
@@ -22,6 +35,7 @@ export default async function handler(req, res) {
     const { event_name, event_id, event_source_url, fbp, fbc, external_id, em, ph, fn, ln } = req.body || {};
 
     if (!event_name) return res.status(400).json({ error: 'event_name required' });
+    if (!ALLOWED_EVENTS.has(event_name)) return res.status(400).json({ error: 'event not allowed' });
 
     const xff = req.headers['x-forwarded-for'];
     const forwardedIp = (Array.isArray(xff) ? xff[0] : xff || '').split(',')[0].trim();
